@@ -14,8 +14,6 @@ Arabic RTL Next.js starter for an e-commerce profit calculator. Calculation form
 - `F6 = (D4 * D6) / E4`
 - `F8 = F6 / F4`
 - `H4 = F8 / D6`
-- `I4 = E4 * F4 * (B4-C4-D11-C6) / D6`
-- `J4 = E4 * F4 * (B4-C4-C11-C6) / D6`
 - `K4 = J7 / B4`
 - `H7 = A4 + (A4-A4*E4) + (A4-A4*E4*F4)`
 - `I7 = A4 * F4 * E4`
@@ -23,7 +21,7 @@ Arabic RTL Next.js starter for an e-commerce profit calculator. Calculation form
 - `H10 = J7*A4`
 - `I10 = J7*I7`
 
-**Note:** The unused, unlabeled `E6` field was removed from the web calculator as requested. Its contribution is treated as zero. The sheet also includes `C11=0` and `D11=10` under the `breakeven` / `profit min` labels.
+**Removed from the web interface:** the unused `E6` input, the `C11` break-even display, the `D1/D11` minimum-profit display, their displayed values (`0` and `10`), and the yellow explanatory notice. These items are not part of the calculator inputs or active calculation formulas.
 
 ## Payment integration status
 
