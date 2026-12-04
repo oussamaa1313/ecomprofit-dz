@@ -1,22 +1,87 @@
+
 import { NextResponse } from 'next/server';
-// Server-side only. Never expose SLICKPAY_PUBLIC_KEY in browser code.
+
 export async function POST(req: Request) {
-  const key = process.env.SLICKPAY_PUBLIC_KEY;
-  const contact = process.env.SLICKPAY_CONTACT_UUID;
-  const base = process.env.SLICKPAY_BASE_URL || 'https://devapi.slick-pay.com';
-  if (!key || !contact) return NextResponse.json({error:'SlickPay is not configured'}, {status:503});
-  const body = await req.json().catch(()=>({}));
-  const email = typeof body.email === 'string' ? body.email : undefined;
-  const phone = typeof body.phone === 'string' ? body.phone : undefined;
-  const response = await fetch(`${base}/api/v2/users/invoices`, {
-    method:'POST', headers:{'Accept':'application/json','Content-Type':'application/json','Authorization':`Bearer ${key}`},
-    body:JSON.stringify({amount:500,contact,url:`${process.env.APP_URL}/payment/return`,email,phone,note:'EcomProfit DZ - Lifetime access',items:[{name:'EcomProfit DZ Lifetime Access',price:500,quantity:1}]})
-  });
-  const data = await response.json();
-  if (!response.ok) return NextResponse.json({error:'Could not create SlickPay invoice',details:data}, {status:502});
-  const paymentUrl = data?.data?.url || data?.url;
-  const invoiceId = data?.data?.id || data?.id;
-  if (!paymentUrl || !invoiceId) return NextResponse.json({error:'Unexpected SlickPay response',details:data}, {status:502});
-  // TODO: Persist a pending order and bind invoiceId to the authenticated user in PostgreSQL.
-  return NextResponse.json({paymentUrl,invoiceId});
+  try {
+    const key = process.env.SLICKPAY_PUBLIC_KEY;
+    const base = 'https://prodapi.slick-pay.com';
+
+    if (!key) {
+      return NextResponse.json(
+        { error: 'SlickPay is not configured' },
+        { status: 503 }
+      );
+    }
+
+    const body = await req.json();
+
+    const firstname = String(body.firstname || '').trim();
+    const lastname = String(body.lastname || '').trim();
+    const phone = String(body.phone || '').trim();
+    const email = String(body.email || '').trim();
+    const address = String(body.address || '').trim();
+
+    if (!firstname || !lastname || !phone || !email || !address) {
+      return NextResponse.json(
+        { error: 'All customer details are required' },
+        { status: 400 }
+      );
+    }
+
+    const response = await fetch(
+      `${base}/api/v2/users/invoices`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          amount: 500,
+          firstname,
+          lastname,
+          phone,
+          email,
+          address,
+          url: `${process.env.APP_URL}/payment/return`,
+          note: 'EcomProfit DZ - Lifetime Access',
+          items: [
+            {
+              name: 'EcomProfit DZ Lifetime Access',
+              price: 500,
+              quantity: 1
+            }
+          ]
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return NextResponse.json(
+        { error: 'SlickPay invoice creation failed', details: data },
+        { status: 502 }
+      );
+    }
+
+    const paymentUrl = data?.data?.url || data?.url;
+    const invoiceId = data?.data?.id || data?.id;
+
+    if (!paymentUrl || !invoiceId) {
+      return NextResponse.json(
+        { error: 'Invalid SlickPay response' },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ paymentUrl, invoiceId });
+
+  } catch {
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
+  }
 }
