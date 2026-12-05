@@ -39,9 +39,13 @@ export async function ensureSchema() {
           invoice_id TEXT UNIQUE NOT NULL,
           amount INTEGER NOT NULL CHECK (amount = 500),
           status TEXT NOT NULL DEFAULT 'pending',
+          checkout_token_hash TEXT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           paid_at TIMESTAMPTZ
         );
+
+        ALTER TABLE payment_orders
+        ADD COLUMN IF NOT EXISTS checkout_token_hash TEXT;
 
         CREATE TABLE IF NOT EXISTS entitlements (
           id BIGSERIAL PRIMARY KEY,
