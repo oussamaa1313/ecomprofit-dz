@@ -1,14 +1,20 @@
 
 import { NextResponse } from 'next/server';
+import { pool, ensureSchema } from '@/lib/db';
+
+export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
   try {
     const key = process.env.SLICKPAY_PUBLIC_KEY;
-    const base = 'https://prodapi.slick-pay.com';
+    const appUrl = process.env.APP_URL;
+    const base =
+      process.env.SLICKPAY_BASE_URL ||
+      'https://prodapi.slick-pay.com';
 
-    if (!key) {
+    if (!key || !appUrl || !process.env.DATABASE_URL) {
       return NextResponse.json(
-        { error: 'SlickPay is not configured' },
+        { error: 'Payment service is not configured' },
         { status: 503 }
       );
     }
@@ -18,17 +24,23 @@ export async function POST(req: Request) {
     const firstname = String(body.firstname || '').trim();
     const lastname = String(body.lastname || '').trim();
     const phone = String(body.phone || '').trim();
-    const email = String(body.email || '').trim();
+    const email = String(body.email || '').trim().toLowerCase();
     const address = String(body.address || '').trim();
 
-    if (!firstname || !lastname || !phone || !email || !address) {
+    if (
+      !firstname || !lastname || !phone ||
+      !email || !address ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
       return NextResponse.json(
-        { error: 'All customer details are required' },
+        { error: 'يرجى إدخال جميع المعلومات بشكل صحيح' },
         { status: 400 }
       );
     }
 
-    const response = await fetch(
+    await ensureSchema();
+
+    const slickResponse = await fetch(
       `${base}/api/v2/users/invoices`,
       {
         method: 'POST',
@@ -44,7 +56,7 @@ export async function POST(req: Request) {
           phone,
           email,
           address,
-          url: `${process.env.APP_URL}/payment/return`,
+          url: `${appUrl}/payment/return`,
           note: 'EcomProfit DZ - Lifetime Access',
           items: [
             {
@@ -53,15 +65,17 @@ export async function POST(req: Request) {
               quantity: 1
             }
           ]
-        })
+        }),
+        cache: 'no-store'
       }
     );
 
-    const data = await response.json();
+    const data = await slickResponse.json();
 
-    if (!response.ok) {
+    if (!slickResponse.ok) {
+      console.error('SlickPay invoice error:', data);
       return NextResponse.json(
-        { error: 'SlickPay invoice creation failed', details: data },
+        { error: 'تعذر إنشاء فاتورة الدفع' },
         { status: 502 }
       );
     }
@@ -70,17 +84,46 @@ export async function POST(req: Request) {
     const invoiceId = data?.data?.id || data?.id;
 
     if (!paymentUrl || !invoiceId) {
+      console.error('Unexpected SlickPay response:', data);
       return NextResponse.json(
-        { error: 'Invalid SlickPay response' },
+        { error: 'استجابة غير متوقعة من SlickPay' },
         { status: 502 }
       );
     }
 
-    return NextResponse.json({ paymentUrl, invoiceId });
+    const client = await pool.connect();
 
-  } catch {
+    try {
+      await client.query('BEGIN');
+
+      const customerResult = await client.query(
+        `INSERT INTO customers
+         (firstname, lastname, phone, email, address)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id`,
+        [firstname, lastname, phone, email, address]
+      );
+
+      await client.query(
+        `INSERT INTO payment_orders
+         (customer_id, invoice_id, amount, status)
+         VALUES ($1, $2, 500, 'pending')`,
+        [customerResult.rows[0].id, String(invoiceId)]
+      );
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return NextResponse.json({ paymentUrl });
+  } catch (error) {
+    console.error('Payment creation error:', error);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: 'حدث خطأ أثناء إنشاء عملية الدفع' },
       { status: 500 }
     );
   }
