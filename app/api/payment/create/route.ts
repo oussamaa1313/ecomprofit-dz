@@ -1,6 +1,7 @@
 
 import { NextResponse } from 'next/server';
 import { pool, ensureSchema } from '../../../../lib/db';
+import { randomBytes, createHash } from 'crypto';
 
 export const runtime = 'nodejs';
 
@@ -45,7 +46,6 @@ export async function POST(req: Request) {
 
     await ensureSchema();
 
-    // Create SlickPay invoice
     const slickResponse = await fetch(
       `${base}/api/v2/users/invoices`,
       {
@@ -99,7 +99,13 @@ export async function POST(req: Request) {
       );
     }
 
-    // Save customer and pending invoice in PostgreSQL
+    // Generate a private checkout token
+    const checkoutToken = randomBytes(32).toString('hex');
+
+    const checkoutTokenHash = createHash('sha256')
+      .update(checkoutToken)
+      .digest('hex');
+
     client = await pool.connect();
 
     await client.query('BEGIN');
@@ -114,13 +120,12 @@ export async function POST(req: Request) {
 
     await client.query(
       `INSERT INTO payment_orders
-       (customer_id, invoice_id, amount, status)
-       VALUES ($1, $2, $3, $4)`,
+       (customer_id, invoice_id, amount, status, checkout_token_hash)
+       VALUES ($1, $2, 500, 'pending', $3)`,
       [
         customerResult.rows[0].id,
         String(invoiceId),
-        500,
-        'pending'
+        checkoutTokenHash
       ]
     );
 
@@ -128,7 +133,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       paymentUrl,
-      invoiceId: String(invoiceId)
+      invoiceId: String(invoiceId),
+      checkoutToken
     });
 
   } catch (error) {
