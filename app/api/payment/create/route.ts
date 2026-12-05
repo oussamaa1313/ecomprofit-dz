@@ -1,10 +1,12 @@
 
 import { NextResponse } from 'next/server';
-import { pool, ensureSchema } from '@/lib/db';
+import { pool, ensureSchema } from '../../../../lib/db';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
+  let client;
+
   try {
     const key = process.env.SLICKPAY_PUBLIC_KEY;
     const appUrl = process.env.APP_URL;
@@ -28,8 +30,11 @@ export async function POST(req: Request) {
     const address = String(body.address || '').trim();
 
     if (
-      !firstname || !lastname || !phone ||
-      !email || !address ||
+      !firstname ||
+      !lastname ||
+      !phone ||
+      !email ||
+      !address ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
     ) {
       return NextResponse.json(
@@ -40,6 +45,7 @@ export async function POST(req: Request) {
 
     await ensureSchema();
 
+    // Create SlickPay invoice
     const slickResponse = await fetch(
       `${base}/api/v2/users/invoices`,
       {
@@ -73,7 +79,8 @@ export async function POST(req: Request) {
     const data = await slickResponse.json();
 
     if (!slickResponse.ok) {
-      console.error('SlickPay invoice error:', data);
+      console.error('SlickPay error:', data);
+
       return NextResponse.json(
         { error: 'تعذر إنشاء فاتورة الدفع' },
         { status: 502 }
@@ -85,46 +92,62 @@ export async function POST(req: Request) {
 
     if (!paymentUrl || !invoiceId) {
       console.error('Unexpected SlickPay response:', data);
+
       return NextResponse.json(
         { error: 'استجابة غير متوقعة من SlickPay' },
         { status: 502 }
       );
     }
 
-    const client = await pool.connect();
+    // Save customer and pending invoice in PostgreSQL
+    client = await pool.connect();
 
-    try {
-      await client.query('BEGIN');
+    await client.query('BEGIN');
 
-      const customerResult = await client.query(
-        `INSERT INTO customers
-         (firstname, lastname, phone, email, address)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING id`,
-        [firstname, lastname, phone, email, address]
-      );
+    const customerResult = await client.query(
+      `INSERT INTO customers
+       (firstname, lastname, phone, email, address)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id`,
+      [firstname, lastname, phone, email, address]
+    );
 
-      await client.query(
-        `INSERT INTO payment_orders
-         (customer_id, invoice_id, amount, status)
-         VALUES ($1, $2, 500, 'pending')`,
-        [customerResult.rows[0].id, String(invoiceId)]
-      );
+    await client.query(
+      `INSERT INTO payment_orders
+       (customer_id, invoice_id, amount, status)
+       VALUES ($1, $2, $3, $4)`,
+      [
+        customerResult.rows[0].id,
+        String(invoiceId),
+        500,
+        'pending'
+      ]
+    );
 
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
+    await client.query('COMMIT');
+
+    return NextResponse.json({
+      paymentUrl,
+      invoiceId: String(invoiceId)
+    });
+
+  } catch (error) {
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Ignore rollback errors
+      }
     }
 
-    return NextResponse.json({ paymentUrl });
-  } catch (error) {
     console.error('Payment creation error:', error);
+
     return NextResponse.json(
       { error: 'حدث خطأ أثناء إنشاء عملية الدفع' },
       { status: 500 }
     );
+
+  } finally {
+    client?.release();
   }
 }
