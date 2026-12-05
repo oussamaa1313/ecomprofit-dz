@@ -1,4 +1,3 @@
-
 import { Pool } from 'pg';
 
 const globalForPg = globalThis as unknown as {
@@ -13,11 +12,10 @@ export const pool =
     ssl: process.env.DATABASE_URL?.includes('railway.internal')
       ? false
       : { rejectUnauthorized: false },
+    max: 5,
   });
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForPg.pool = pool;
-}
+globalForPg.pool = pool;
 
 export async function ensureSchema() {
   if (!globalForPg.schemaPromise) {
@@ -45,7 +43,7 @@ export async function ensureSchema() {
         );
 
         ALTER TABLE payment_orders
-        ADD COLUMN IF NOT EXISTS checkout_token_hash TEXT;
+          ADD COLUMN IF NOT EXISTS checkout_token_hash TEXT;
 
         CREATE TABLE IF NOT EXISTS entitlements (
           id BIGSERIAL PRIMARY KEY,
@@ -54,7 +52,7 @@ export async function ensureSchema() {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `);
-    })().catch(error => {
+    })().catch((error) => {
       globalForPg.schemaPromise = undefined;
       throw error;
     });

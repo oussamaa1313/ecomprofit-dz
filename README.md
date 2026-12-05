@@ -1,30 +1,29 @@
-# EcomProfit DZ — starter project
+# EcomProfit DZ
 
-Arabic RTL Next.js starter for an e-commerce profit calculator. Calculation formulas are transcribed from the supplied Excel workbook, sheet `1`.
+Next.js 15 application for an Algerian e-commerce profit calculator. The calculator formulas in `lib/calculator.ts` are preserved from the supplied workbook.
 
-## Run locally
+## Environment variables (Railway)
 
-1. Install Node.js 20+.
-2. `npm install`
-3. Copy `.env.example` to `.env.local` and fill sandbox credentials.
-4. `npm run dev`
+- `DATABASE_URL` — Railway PostgreSQL connection string.
+- `APP_URL` — full public website URL, e.g. `https://your-domain.com` (no trailing slash).
+- `SLICKPAY_PUBLIC_KEY` — private server-side SlickPay API key. Never expose it in browser code.
+- `SLICKPAY_BASE_URL` — `https://prodapi.slick-pay.com` for production.
+- `SLICKPAY_STATUS_BASE_URL` — `https://api.slick-pay.com` for invoice status checks.
 
-## Excel formula mapping
+The application creates its database tables automatically when the payment/access APIs are first used.
 
-- `F6 = (D4 * D6) / E4`
-- `F8 = F6 / F4`
-- `H4 = F8 / D6`
-- `K4 = J7 / B4`
-- `H7 = A4 + (A4-A4*E4) + (A4-A4*E4*F4)`
-- `I7 = A4 * F4 * E4`
-- `J7 = B4-C4-F8-C6`
-- `H10 = J7*A4`
-- `I10 = J7*I7`
+## Payment and access flow
 
-**Removed from the web interface:** the unused `E6` input, the `C11` break-even display, the `D1/D11` minimum-profit display, their displayed values (`0` and `10`), and the yellow explanatory notice. These items are not part of the calculator inputs or active calculation formulas.
+1. Visitor sees the offer and locked calculator.
+2. Visitor enters contact details and requests a 500 DZD SlickPay invoice.
+3. The server stores the customer, invoice ID, and a hash of a random short-lived checkout token.
+4. SlickPay redirects to `/payment/return`.
+5. The server looks up the invoice using the HttpOnly checkout cookie, verifies the invoice directly with SlickPay, checks its paid status and amount, and only then creates a lifetime entitlement.
+6. The server sets an HttpOnly access cookie. The database entitlement is retained; the cookie lasts 10 years on that browser.
 
-## Payment integration status
+## Important production notes
 
-The payment API routes are a starter only. SlickPay invoice creation is wired to the documented invoice endpoint shape, but payment verification, authenticated customer identity, PostgreSQL order persistence, amount/ownership validation, and idempotent lifetime-access granting must be completed before production. Never grant access based only on the browser return URL.
-
-Use SlickPay sandbox credentials for testing. Production requires the merchant/API access enabled by SlickPay and the relevant bank/card-network authorization.
+- Never grant access based only on a return URL or browser-supplied invoice ID.
+- Test using SlickPay sandbox credentials before accepting real payments. Then use the live key and production base URLs only after confirming the merchant account is authorized.
+- The access cookie persists on the same browser/device. If a customer clears cookies or changes device/browser, this version does not yet include email magic-link recovery; the entitlement remains in PostgreSQL but needs a support/recovery flow to restore access.
+- Confirm the SlickPay invoice response and amount format on a test invoice before launching. Provider documentation may evolve.

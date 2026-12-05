@@ -478,3 +478,63 @@ footer {
     font-size: 20px;
   }
 }
+
+/* Lifetime access gate */
+.accessPanel {
+  max-width: 720px;
+  margin: 0 auto 28px;
+  text-align: center;
+  padding: 38px;
+}
+.lockIcon {
+  font-size: 38px;
+  margin-bottom: 12px;
+}
+.accessPanel h2 {
+  font-size: 25px;
+  margin: 10px 0;
+}
+.accessPanel p {
+  color: var(--muted);
+  line-height: 1.9;
+}
+.accessBenefits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 24px 0;
+  text-align: right;
+}
+.accessBenefits span {
+  background: #f7f9fd;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 13px;
+}
+.accessPanel .pay {
+  max-width: 420px;
+}
+.accessActive {
+  color: #14835f;
+  background: #eaf8f2;
+  border-radius: 10px;
+  padding: 12px;
+  text-align: center;
+  margin-top: 18px;
+  font-weight: 600;
+}
+.returnLink {
+  display: inline-block;
+  margin-top: 18px;
+  background: var(--blue);
+  color: white;
+  padding: 13px 24px;
+  border-radius: 10px;
+  text-decoration: none;
+}
+@media (max-width: 600px) {
+  .accessPanel { padding: 25px 18px; }
+  .accessPanel h2 { font-size: 21px; }
+  .accessBenefits { grid-template-columns: 1fr; }
+}
